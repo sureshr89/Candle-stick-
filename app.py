@@ -109,6 +109,8 @@ def candle_patterns(df: pd.DataFrame) -> pd.DataFrame:
     out["Bearish Engulfing"] = bearish.fillna(False)
     out["Hammer"] = hammer.fillna(False)
     out["Shooting Star"] = shooting.fillna(False)
+    # EMA is calculated from the same 5-minute close series used by the scanner.
+    out["EMA 9"] = c.ewm(span=9, adjust=False, min_periods=9).mean()
     # Simple context only; it is descriptive, not part of pattern recognition.
     out["Trend Context"] = "Sideways"
     down = c.shift(1) < c.shift(4)
@@ -217,7 +219,12 @@ def scan_universe(
             continue
         recent = enriched.tail(lookback)
         for pattern in selected_patterns:
-            hits = recent[recent[pattern]]
+            hits = recent[recent[pattern]].copy()
+            # Bullish patterns must close above EMA 9; bearish patterns below it.
+            if pattern in ("Bullish Engulfing", "Hammer"):
+                hits = hits[hits["Close"] > hits["EMA 9"]]
+            else:
+                hits = hits[hits["Close"] < hits["EMA 9"]]
             for timestamp, candle in hits.iterrows():
                 rows.append({
                     "Date": pd.Timestamp(timestamp).strftime("%Y-%m-%d"),
@@ -225,6 +232,7 @@ def scan_universe(
                     "Company": company_map.get(symbol, symbol),
                     "Pattern": pattern,
                     "Close": float(candle["Close"]),
+                    "EMA 9": float(candle["EMA 9"]) if pd.notna(candle["EMA 9"]) else None,
                     "Change %": (
                         float((candle["Close"] / enriched["Close"].shift(1).loc[timestamp] - 1) * 100)
                         if timestamp in enriched.index and enriched.index.get_loc(timestamp) > 0
@@ -263,10 +271,11 @@ st.caption("Scan NSE-listed NIFTY 500 stocks for bullish/bearish engulfing, hamm
 
 with st.sidebar:
     st.header("Scan settings")
-    interval_label = st.selectbox("Candle timeframe", ["Daily", "Weekly"])
-    interval = "1d" if interval_label == "Daily" else "1wk"
-    period_label = st.selectbox("Historical data", ["6 months", "1 year", "2 years"], index=1)
-    period = {"6 months": "6mo", "1 year": "1y", "2 years": "2y"}[period_label]
+    interval_label = "5-minute"
+    interval = "5m"
+    period_label = st.selectbox("Intraday history", ["5 days", "30 days", "60 days"], index=1)
+    period = {"5 days": "5d", "30 days": "1mo", "60 days": "60d"}[period_label]
+    st.caption("Yahoo Finance generally limits 5-minute history to the most recent 60 days.")
     lookback = st.slider("Find patterns from last N candles", 1, 20, 5)
     selected_patterns = st.multiselect("Patterns", PATTERNS, default=PATTERNS)
     trend_filter = st.checkbox("Apply reversal trend context filter", value=False)
@@ -275,8 +284,9 @@ with st.sidebar:
     st.caption("Data sources: NSE Indices (constituents) + Yahoo Finance (prices).")
 
 st.markdown(
-    "**Pattern rules:** Engulfing compares consecutive real bodies. Hammer and shooting star "
-    "use wick-to-body ratios. These are technical pattern flags, not trade recommendations."
+    "**Signal rules (5-minute candles):** Bullish Engulfing and Hammer require the candle close "
+    "to be above EMA 9. Bearish Engulfing and Shooting Star require the candle close to be below EMA 9. "
+    "EMA 9 is calculated from 5-minute closing prices. These are technical pattern flags, not trade recommendations."
 )
 
 if "scan_results" not in st.session_state:
@@ -340,6 +350,7 @@ if results is not None:
         pattern_filter = st.multiselect("Filter results", PATTERNS, default=PATTERNS, key="result_patterns")
         display = results[results["Pattern"].isin(pattern_filter)].copy()
         display["Close"] = display["Close"].map(lambda x: f"₹{x:,.2f}")
+        display["EMA 9"] = display["EMA 9"].map(lambda x: "—" if pd.isna(x) else f"₹{x:,.2f}")
         display["Change %"] = display["Change %"].map(lambda x: "—" if pd.isna(x) else f"{x:+.2f}%")
         st.dataframe(display, use_container_width=True, hide_index=True)
         csv = results.to_csv(index=False).encode("utf-8")
@@ -365,6 +376,7 @@ if results is not None:
 st.divider()
 st.caption(
     "Important: Yahoo Finance data may be delayed, incomplete or unavailable for some symbols. "
-    "The scanner uses the latest available completed candle; intraday patterns are not supported. "
+    "The scanner uses Yahoo Finance 5-minute data; the newest bar may still be forming during market hours. "
+    "Wait for the 5-minute candle to close before acting. Intraday data may be delayed, incomplete or rate-limited. "
     "Verify signals independently before making investment decisions. Not financial advice."
 )
