@@ -28,8 +28,8 @@ Open the local URL printed by Streamlit (usually http://localhost:8501).
 
 ## Features
 
-- Daily and weekly candles
-- 6-month, 1-year or 2-year history
+- 5-minute intraday candles (Yahoo Finance intraday history is generally limited to 60 days)
+- 5-day, 30-day or 60-day intraday history
 - Search signals across the current NIFTY 500 list
 - Select any combination of the four patterns
 - Look back across the latest 1–20 candles
@@ -44,6 +44,15 @@ Open the local URL printed by Streamlit (usually http://localhost:8501).
 - **Hammer:** lower shadow at least 2× the real body, small upper shadow (at most 0.6× body), and body in the upper portion of the candle range.
 - **Shooting star:** upper shadow at least 2× the real body, small lower shadow (at most 0.6× body), and body in the lower portion of the candle range.
 
+## EMA 9 confirmation
+
+All signals use 5-minute candles and a 9-period exponential moving average calculated from 5-minute closes:
+
+- Bullish Engulfing and Hammer are reported only when the signal candle closes **above EMA 9**.
+- Bearish Engulfing and Shooting Star are reported only when the signal candle closes **below EMA 9**.
+
+The latest intraday bar may still be forming while the market is open. Confirm the 5-minute candle has closed before treating a displayed match as a signal.
+
 The optional trend filter uses a simple four-candle price comparison as context. It is not a predictive model.
 
 ## Notes and limitations
@@ -51,7 +60,7 @@ The optional trend filter uses a simple four-candle price comparison as context.
 - Yahoo Finance is an unofficial data source. Symbols may occasionally be missing, delayed, rate-limited or unavailable.
 - NIFTY 500 constituents are refreshed from the official CSV every seven days by Streamlit's cache.
 - Scans run in batches to reduce request overhead; a full-universe scan may take several minutes.
-- The latest available candle is used. Daily candles should generally be scanned after the market session has completed.
+- The latest available 5-minute candle is used; during market hours it may be incomplete.
 - Candlestick patterns alone do not establish a trading edge. This tool is for research and education, not financial advice.
 
 ## Deployment
