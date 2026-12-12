@@ -188,7 +188,7 @@ def download_prices(symbols: tuple[str, ...], period: str, interval: str) -> dic
                         auto_adjust=False, progress=False, threads=False,
                         timeout=20,
                     )
-                    frame = normalize_ohlc(one)
+                    frame = extract_ticker_frame(one, ticker)
                     if not frame.empty:
                         result[symbol] = frame
                     time.sleep(0.15)
@@ -230,7 +230,7 @@ def scan_universe(
                         if timestamp in enriched.index and enriched.index.get_loc(timestamp) > 0
                         else None
                     ),
-                    "Volume": int(candle.get("Volume", 0) or 0),
+                    "Volume": int(candle["Volume"]) if "Volume" in candle.index and pd.notna(candle["Volume"]) else 0,
                     "Trend Context": candle.get("Trend Context", "—"),
                 })
         if i % 20 == 0 or i == scanned:
@@ -354,7 +354,7 @@ if results is not None:
                     f"{selected_symbol}.NS", period=period, interval=interval,
                     auto_adjust=False, progress=False, threads=False,
                 )
-                chart_frame = normalize_ohlc(chart_data)
+                chart_frame = extract_ticker_frame(chart_data, f"{selected_symbol}.NS")
                 if not chart_frame.empty:
                     render_candlestick_chart(chart_frame, selected_symbol)
                 else:
