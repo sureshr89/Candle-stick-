@@ -26,7 +26,7 @@ A Dhan Data API plan and valid current access token are required for market-data
 
 ## Signal design
 
-- NIFTY index candles: 5-minute by default; only fully closed candles are evaluated.
+- NIFTY index candles: 5-minute by default; only fully closed candles are evaluated. New entries are restricted to 10:00-11:30 IST, and expiry-day entries are disabled.
 - Indicators: EMA 9/20, session VWAP, ATR(14), relative volume, engulfing/hammer/shooting-star patterns.
 - Option chain: CE/PE OI, OI-change field if returned, volume, IV, Greeks, top bid/ask and displayed quantities.
 - Market context: price/VWAP/EMA alignment, recent breakout, candle pattern and relative volume.
