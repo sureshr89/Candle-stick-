@@ -1,6 +1,6 @@
 from __future__ import annotations
 
-from dataclasses import asdict, dataclass
+from dataclasses import dataclass
 from typing import Any
 
 import numpy as np
@@ -152,10 +152,14 @@ def _oi_context(ce: pd.DataFrame, pe: pd.DataFrame, spot: float, side: str) -> t
         return 0, ["Option-chain OI context unavailable"]
     ce_atm = ce.iloc[(ce["strike"] - spot).abs().argsort()[:3]]
     pe_atm = pe.iloc[(pe["strike"] - spot).abs().argsort()[:3]]
-    ce_change = ce_atm["oi_change"].sum() if "oi_change" in ce_atm else None
-    pe_change = pe_atm["oi_change"].sum() if "oi_change" in pe_atm else None
-    if ce_change is None or pe_change is None:
+    if (
+        "oi_change" not in ce_atm or "oi_change" not in pe_atm
+        or ce_atm["oi_change"].notna().sum() == 0
+        or pe_atm["oi_change"].notna().sum() == 0
+    ):
         return 0, ["Static OI recorded; intraday OI change requires timestamped snapshots, so no directional OI points awarded"]
+    ce_change = pd.to_numeric(ce_atm["oi_change"], errors="coerce").sum()
+    pe_change = pd.to_numeric(pe_atm["oi_change"], errors="coerce").sum()
     if side == "CE" and pe_change > 0 and ce_change < 0:
         notes.append("ATM put OI increased while call OI decreased (supportive OI-change confirmation)")
         return 5, notes
@@ -229,6 +233,7 @@ def generate_directional_signal(candles: pd.DataFrame, chain: dict[str, Any],
     # 10 points reserved for liquidity; candidate has already passed hard liquidity gates.
     score += 10
 
+    score = min(score, 100)
     if score < cfg.min_score:
         return {"status": "NO_TRADE", "reason": f"Signal score {score} below threshold {cfg.min_score}.",
                 "score": score, "notes": notes}
