@@ -16,6 +16,7 @@ with st.sidebar:
     st.code("DHAN_CLIENT_ID\nDHAN_ACCESS_TOKEN", language="text")
     interval = st.selectbox("Candle timeframe", [5, 15], index=0)
     history_days = st.selectbox("Candle history (calendar days)", [2, 5], index=0)
+    expiry_override = st.text_input("Expiry override (YYYY-MM-DD, optional)", value="").strip()
     refresh = st.button("Fetch Dhan data & generate signal", type="primary", use_container_width=True)
     st.caption("Dhan Data API plan and a valid current access token are required.")
 
@@ -28,7 +29,9 @@ if refresh:
             expiries = client.expiries()
             if not expiries:
                 raise RuntimeError("Dhan returned no available NIFTY option expiries.")
-            expiry = st.selectbox("Select expiry", expiries, index=0, key="expiry_selected") if len(expiries) > 1 else expiries[0]
+            expiry = expiry_override or expiries[0]
+            if expiry not in expiries:
+                raise ValueError("Expiry is not in the available Dhan expiry list.")
             chain, spot = normalize_option_chain(client.option_chain(expiry))
             candles = client.candles(interval=interval, days=history_days)
             signal = generate_signal(candles, chain, spot, expiry)
