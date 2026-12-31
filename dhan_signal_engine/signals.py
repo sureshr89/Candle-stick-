@@ -239,6 +239,12 @@ def generate_directional_signal(candles: pd.DataFrame, chain: dict[str, Any],
         return {"status": "NO_TRADE", "reason": "One lot exceeds configured risk budget.",
                 "score": score, "entry_estimate": entry, "stop_loss_estimate": stop,
                 "risk_budget": risk_budget, "lot_size": lot_size, "notes": notes}
+    # Require visible size on both sides to cover the intended position and a plausible exit.
+    if _num(selected.get("ask_qty")) < quantity or _num(selected.get("bid_qty")) < quantity:
+        return {"status": "NO_TRADE", "reason": "Top-of-book bid/ask depth is smaller than the planned quantity.",
+                "score": score, "planned_quantity": quantity,
+                "bid_qty": _num(selected.get("bid_qty")),
+                "ask_qty": _num(selected.get("ask_qty")), "notes": notes}
 
     target1 = entry + risk_per_unit * cfg.target_r_multiple
     target2 = entry + risk_per_unit * cfg.second_target_r_multiple
