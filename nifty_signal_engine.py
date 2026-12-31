@@ -157,6 +157,18 @@ def generate_signal(candles: pd.DataFrame, chain: pd.DataFrame, spot: float,
         return {"decision": "NO TRADE", "reason": "Insufficient candles, option-chain data, or spot price.",
                 "strategy": None, "checks": ["data completeness failed"]}
     now = pd.Timestamp.now(tz="Asia/Kolkata")
+    current_hhmm = now.strftime("%H:%M")
+    if not ("10:00" <= current_hhmm <= "11:30"):
+        return {"decision": "NO TRADE", "reason": "Outside the configured 10:00-11:30 IST entry window.",
+                "strategy": None, "checks": ["time-window filter failed"]}
+    try:
+        expiry_date = pd.Timestamp(expiry).date()
+    except (TypeError, ValueError):
+        return {"decision": "NO TRADE", "reason": "Expiry date is invalid.", "strategy": None,
+                "checks": ["expiry validation failed"]}
+    if expiry_date == now.date():
+        return {"decision": "NO TRADE", "reason": "Expiry-day trading is disabled in this first version.",
+                "strategy": None, "checks": ["expiry-day risk filter failed"]}
     idx = df.index
     idx = idx.tz_localize("Asia/Kolkata") if idx.tz is None else idx.tz_convert("Asia/Kolkata")
     df.index = idx
