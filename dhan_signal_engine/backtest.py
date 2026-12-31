@@ -37,6 +37,7 @@ def backtest_long_options(
     o = o.sort_index()
     o["side"] = o["side"].astype(str).str.upper()
     trades = []
+    last_exit_time = None
     if u.empty:
         return pd.DataFrame()
 
@@ -56,6 +57,8 @@ def backtest_long_options(
             continue
         side = "CE" if bullish else "PE"
         signal_time = u.index[i]
+        if last_exit_time is not None and signal_time <= last_exit_time:
+            continue
         future_options = o[(o.index > signal_time) & (o["side"] == side)].copy()
         if future_options.empty:
             continue
@@ -66,7 +69,10 @@ def backtest_long_options(
         contract = entry_candidates.sort_values("delta_distance").iloc[0]
         strike = float(contract["strike"])
         contract_bars = future_options[future_options["strike"].astype(float) == strike]
-        contract_bars = contract_bars[contract_bars.index >= entry_time]
+        contract_bars = contract_bars[
+            (contract_bars.index >= entry_time) &
+            (contract_bars.index.date == entry_time.date())
+        ]
         if contract_bars.empty:
             continue
 
@@ -97,6 +103,7 @@ def backtest_long_options(
         gross = (exit_price - entry) * qty
         costs = 2 * cost_per_order
         net = gross - costs
+        last_exit_time = exit_time
         trades.append({
             "signal_time": signal_time, "entry_time": entry_time, "exit_time": exit_time,
             "side": side, "strike": strike, "entry": entry, "stop": stop,
