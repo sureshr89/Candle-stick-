@@ -66,3 +66,15 @@ The optional trend filter uses a simple four-candle price comparison as context.
 ## Deployment
 
 Deploy this repository on [Streamlit Community Cloud](https://share.streamlit.io/), select `app.py` as the entry point, and use `requirements.txt` for dependencies.
+
+
+## NIFTY 50 F&O signals using Dhan
+
+A separate read-only Streamlit dashboard is available for NIFTY index options. It analyses Dhan option-chain OI/OI-change, volume, IV, Greeks and top bid/ask alongside NIFTY candles, EMA 9/20, VWAP, ATR and candlestick patterns. It currently proposes only paper Iron Condor candidates when the configured neutral-regime, IV/RV and four-leg liquidity filters pass; otherwise it reports NO TRADE.
+
+Install the additional dependency and follow credential setup in DHAN_SIGNAL_ENGINE.md:
+
+    pip install -r requirements.txt -r requirements-dhan.txt
+    streamlit run nifty_signal_app.py
+
+Set DHAN_CLIENT_ID and DHAN_ACCESS_TOKEN as local environment variables. Never commit credentials. This dashboard does not place orders and is not order-ready: lot-size/margin, costs, slippage and execution revalidation remain to be implemented and backtested.
