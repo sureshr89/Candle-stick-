@@ -66,3 +66,8 @@ The optional trend filter uses a simple four-candle price comparison as context.
 ## Deployment
 
 Deploy this repository on [Streamlit Community Cloud](https://share.streamlit.io/), select `app.py` as the entry point, and use `requirements.txt` for dependencies.
+
+
+## Dhan directional options signal engine
+
+A separate research module is available in [README_DHAN_DIRECTIONAL.md](README_DHAN_DIRECTIONAL.md). It adds DhanHQ read-only data access, directional BUY CE / BUY PE candidate generation, option liquidity checks, and a CSV-based historical options backtester. It does not place orders. Configure current Dhan security IDs, expiry and lot sizes from the official instrument master before using it. Start with paper trading only.
