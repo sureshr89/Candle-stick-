@@ -47,7 +47,11 @@ def enrich_candles(frame: pd.DataFrame, cfg: SignalConfig) -> pd.DataFrame:
     df["ema_slow"] = df["close"].ewm(span=cfg.ema_slow, adjust=False).mean()
     typical = (df["high"] + df["low"] + df["close"]) / 3
     vol = df["volume"].clip(lower=0)
-    df["vwap"] = (typical * vol).cumsum() / vol.replace(0, np.nan).cumsum()
+    # Reset VWAP at each trading session; never carry yesterday's volume into today's VWAP.
+    session_key = pd.Index(df.index.date)
+    cumulative_pv = (typical * vol).groupby(session_key).cumsum()
+    cumulative_volume = vol.groupby(session_key).cumsum().replace(0, np.nan)
+    df["vwap"] = cumulative_pv / cumulative_volume
     df["volume_median"] = vol.shift(1).rolling(cfg.volume_lookback).median()
     df["volume_ratio"] = vol / df["volume_median"].replace(0, np.nan)
 
