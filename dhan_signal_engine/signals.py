@@ -96,6 +96,7 @@ def _option_side(chain: dict[str, Any], side: str) -> pd.DataFrame:
             "ask_qty": _num(option.get("top_ask_quantity", option.get("ask_qty"))),
             "volume": _num(option.get("volume")),
             "oi": _num(option.get("oi")),
+            "oi_change": _num(option.get("oi_change", option.get("change_in_oi"))) if ("oi_change" in option or "change_in_oi" in option) else None,
             "iv": _num(option.get("implied_volatility", option.get("iv"))),
             "delta": _num(greeks.get("delta")),
             "theta": _num(greeks.get("theta")),
@@ -141,28 +142,23 @@ def liquidity_check(option: pd.Series, cfg: SignalConfig) -> tuple[bool, list[st
 
 
 def _oi_context(ce: pd.DataFrame, pe: pd.DataFrame, spot: float, side: str) -> tuple[int, list[str]]:
-    """OI is a supporting confirmation only; chain OI is not itself intraday OI change."""
+    """Only use actual OI-change fields if Dhan supplies them; static OI is not directional."""
     notes = []
-    score = 0
     if ce.empty or pe.empty or spot <= 0:
-        return score, ["Option-chain OI context unavailable"]
+        return 0, ["Option-chain OI context unavailable"]
     ce_atm = ce.iloc[(ce["strike"] - spot).abs().argsort()[:3]]
     pe_atm = pe.iloc[(pe["strike"] - spot).abs().argsort()[:3]]
-    ce_oi = ce_atm["oi"].sum()
-    pe_oi = pe_atm["oi"].sum()
-    if side == "CE":
-        if pe_oi > ce_oi:
-            score += 5
-            notes.append("ATM put OI exceeds call OI (supportive context, not a standalone signal)")
-        else:
-            notes.append("Call/put OI does not add bullish confirmation")
-    else:
-        if ce_oi > pe_oi:
-            score += 5
-            notes.append("ATM call OI exceeds put OI (resistance context, not a standalone signal)")
-        else:
-            notes.append("Call/put OI does not add bearish confirmation")
-    return score, notes
+    ce_change = ce_atm["oi_change"].sum() if "oi_change" in ce_atm else None
+    pe_change = pe_atm["oi_change"].sum() if "oi_change" in pe_atm else None
+    if ce_change is None or pe_change is None:
+        return 0, ["Static OI recorded; intraday OI change requires timestamped snapshots, so no directional OI points awarded"]
+    if side == "CE" and pe_change > 0 and ce_change < 0:
+        notes.append("ATM put OI increased while call OI decreased (supportive OI-change confirmation)")
+        return 5, notes
+    if side == "PE" and ce_change > 0 and pe_change < 0:
+        notes.append("ATM call OI increased while put OI decreased (supportive OI-change confirmation)")
+        return 5, notes
+    return 0, ["OI-change snapshot does not confirm this direction"]
 
 
 def generate_directional_signal(candles: pd.DataFrame, chain: dict[str, Any],
