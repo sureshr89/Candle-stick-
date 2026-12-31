@@ -165,7 +165,9 @@ def generate_signal(candles: pd.DataFrame, chain: pd.DataFrame, spot: float,
         return {"decision": "NO TRADE", "reason": "Not enough fully closed candles.",
                 "strategy": None, "checks": ["closed-candle validation failed"]}
     last = df.iloc[-1]
-    vol_ratio = float(last["volume_ratio"]) if pd.notna(last["volume_ratio"]) else 0.0
+    underlying_volume_available = pd.notna(last["volume_sma20"]) and float(last["volume_sma20"]) > 0 and pd.notna(last["volume_ratio"])
+    vol_ratio = float(last["volume_ratio"]) if underlying_volume_available else None
+    volume_confirm = vol_ratio is not None and vol_ratio >= cfg.min_volume_ratio
     bull_candle = bool(last["bullish_engulfing"] or last["hammer"])
     bear_candle = bool(last["bearish_engulfing"] or last["shooting_star"])
     above_vwap = pd.notna(last["vwap"]) and last["close"] > last["vwap"]
@@ -175,8 +177,8 @@ def generate_signal(candles: pd.DataFrame, chain: pd.DataFrame, spot: float,
     prior_high = df["high"].tail(12).iloc[:-1].max()
     prior_low = df["low"].tail(12).iloc[:-1].min()
     breakout_up, breakout_down = last["close"] > prior_high, last["close"] < prior_low
-    bull_score = sum([above_vwap, ema_bull, bull_candle, vol_ratio >= cfg.min_volume_ratio, breakout_up])
-    bear_score = sum([below_vwap, ema_bear, bear_candle, vol_ratio >= cfg.min_volume_ratio, breakout_down])
+    bull_score = sum([above_vwap, ema_bull, bull_candle, volume_confirm, breakout_up])
+    bear_score = sum([below_vwap, ema_bear, bear_candle, volume_confirm, breakout_down])
     if bull_score >= 4 and bull_score > bear_score:
         regime, bias = "TRENDING", "BULLISH"
     elif bear_score >= 4 and bear_score > bull_score:
@@ -196,7 +198,8 @@ def generate_signal(candles: pd.DataFrame, chain: pd.DataFrame, spot: float,
     returns = df["close"].pct_change().dropna().tail(30)
     rv = float(returns.std(ddof=1) * np.sqrt(75 * 252) * 100) if len(returns) >= 10 else np.nan
     iv_rv = atm_iv / rv if pd.notna(atm_iv) and pd.notna(rv) and rv > 0 else np.nan
-    checks = [f"Closed candles: {len(df)}", f"Relative volume: {vol_ratio:.2f}x",
+    checks = [f"Closed candles: {len(df)}",
+              f"Underlying candle relative volume: {vol_ratio:.2f}x" if vol_ratio is not None else "Underlying index candle volume unavailable/zero; option-chain volume is shown separately",
               f"CE/PE OI: {ce_oi:,.0f} / {pe_oi:,.0f}",
               f"CE/PE OI-change API field: {ce_oi_change:,.0f} / {pe_oi_change:,.0f}",
               f"PCR: {pcr:.2f}" if pd.notna(pcr) else "PCR unavailable",
