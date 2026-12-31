@@ -39,10 +39,11 @@ A qualifying candidate must also pass bid/ask, spread, volume, OI, IV and premiu
 
 ## Known limitations / next engineering steps
 - The first UI is a read-only snapshot workflow, not a persistent websocket stream.
-- The in-progress candle exclusion should be checked against actual Dhan candle timestamp semantics for the selected interval.
-- Historical backtesting with expired options, survivorship-free contract mapping, realistic bid/ask fills, charges and slippage is not yet implemented.
-- MCX needs per-contract mappings and a separate option/futures adapter; this initial signal UI intentionally focuses on NIFTY and BANK NIFTY index options.
-- Current risk sizing is a research guardrail, not a guarantee of maximum loss; gaps, slippage and execution can exceed estimates.
+- The in-progress candle exclusion assumes Dhan candle timestamps represent candle start; verify this against the current API response for the selected interval.
+- A CSV-based intraday backtester is included in `dhan_signal_engine/backtest.py`. It expects timestamp-aligned underlying candles and option candles (one expiry/session at a time), enters on the next option bar open, models slippage, and assumes stop-first if stop and target are both touched in one bar. It is not yet an automated Dhan expired-options downloader.
+- MCX can be selected in the UI, but requires a valid commodity future underlying security ID, MCX_COMM segment, expiry and current contract lot size from Dhan's instrument master. Validate commodity option-chain response fields separately before use.
+- The app uses manually refreshed REST snapshots, not a persistent WebSocket stream. OI change is estimated between manual refreshes in the same Streamlit session; the first refresh has no OI-change comparison.
+- Current risk sizing is a research guardrail, not a guarantee of maximum loss; gaps, slippage, spread widening and execution can exceed estimates.
 
 ## Run tests
 ```bash
