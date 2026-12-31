@@ -24,14 +24,16 @@ with st.sidebar:
     st.header("Connection & contract")
     client_id = st.text_input("Dhan Client ID", value=os.getenv("DHAN_CLIENT_ID", ""))
     token = st.text_input("Dhan Access Token", value=os.getenv("DHAN_ACCESS_TOKEN", ""), type="password")
-    market = st.selectbox("Market", ["NIFTY 50", "BANK NIFTY"])
+    market = st.selectbox("Market", ["NIFTY 50", "BANK NIFTY", "MCX Commodity (configure contract)"])
     expiry = st.text_input("Expiry (YYYY-MM-DD)", placeholder="Set current listed expiry")
-    underlying_id = st.number_input("Underlying security ID", min_value=1, step=1, value=13 if market == "NIFTY 50" else 25)
-    underlying_segment = st.selectbox("Underlying segment", ["IDX_I", "NSE_FNO"], index=0)
-    candle_security_id = st.number_input("Underlying candle security ID", min_value=1, step=1, value=int(underlying_id))
-    candle_segment = st.selectbox("Candle exchange segment", ["IDX_I", "NSE_FNO"], index=0)
-    instrument_type = st.selectbox("Candle instrument type", ["INDEX", "FUTIDX"], index=0)
-    lot_size = st.number_input("Option lot size (verify current contract master)", min_value=1, step=1, value=25 if market == "NIFTY 50" else 15)
+    default_segment = "MCX_COMM" if market.startswith("MCX") else "IDX_I"
+    underlying_segment = st.selectbox("Option-chain underlying segment", ["IDX_I", "NSE_FNO", "MCX_COMM"], index=["IDX_I", "NSE_FNO", "MCX_COMM"].index(default_segment))
+    underlying_id = st.number_input("Underlying security ID (verify Dhan scrip master)", min_value=0, step=1, value=0)
+    candle_segment = st.selectbox("Candle exchange segment", ["IDX_I", "NSE_FNO", "MCX_COMM"], index=["IDX_I", "NSE_FNO", "MCX_COMM"].index(default_segment))
+    instrument_options = ["INDEX", "FUTIDX", "FUTCOM"] if market.startswith("MCX") else ["INDEX", "FUTIDX"]
+    instrument_type = st.selectbox("Candle instrument type", instrument_options, index=2 if market.startswith("MCX") else 0)
+    candle_security_id = st.number_input("Underlying candle security ID (verify Dhan scrip master)", min_value=0, step=1, value=0)
+    lot_size = st.number_input("Option lot size (verify current contract master)", min_value=0, step=1, value=0)
     capital = st.number_input("Trading capital (₹)", min_value=1000, value=75000, step=5000)
     timeframe = st.selectbox("Signal timeframe", [1, 5, 15], index=1)
     run = st.button("Fetch data & generate signal", type="primary", use_container_width=True)
@@ -42,8 +44,8 @@ st.markdown(
 )
 
 if run:
-    if not (client_id and token and expiry):
-        st.error("Enter Dhan credentials locally and provide the listed expiry.")
+    if not (client_id and token and expiry and int(underlying_id) > 0 and int(candle_security_id) > 0 and int(lot_size) > 0):
+        st.error("Enter credentials locally, expiry, valid Dhan security IDs and the current exchange lot size.")
     else:
         try:
             dhan = DhanClient(client_id, token)
@@ -66,7 +68,8 @@ if run:
             # Exclude the in-progress candle to avoid look-ahead / repainting.
             if not candles.empty:
                 latest = candles.index[-1]
-                if latest.minute % int(timeframe) == 0 and now.minute % int(timeframe) == 0:
+                # Dhan candle timestamps represent candle start; discard a bar that has not closed.
+                if latest + timedelta(minutes=int(timeframe)) > now:
                     candles = candles.iloc[:-1]
             cfg = SignalConfig()
             result = generate_directional_signal(candles, chain, float(capital), int(lot_size), cfg)
@@ -104,5 +107,5 @@ st.markdown(
     "- Buy near-ATM options with meaningful delta; avoid far-OTM low-premium contracts.\n"
     "- Reject wide spreads, missing quotes, low volume/OI, stale data and insufficient lot risk budget.\n"
     "- Daily loss cap and trade-count limits must be enforced by the operator during paper testing.\n"
-    "- MCX requires a separate instrument/expiry/lot-size mapping and should not reuse NSE index defaults."
+    "- MCX option-chain analysis requires the selected commodity's current underlying future security ID, MCX_COMM segment, expiry and lot size from Dhan's current contract master. Do not reuse NSE index defaults."
 )
