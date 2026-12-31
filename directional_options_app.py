@@ -35,6 +35,7 @@ with st.sidebar:
     candle_security_id = st.number_input("Underlying candle security ID (verify Dhan scrip master)", min_value=0, step=1, value=0)
     lot_size = st.number_input("Option lot size (verify current contract master)", min_value=0, step=1, value=0)
     capital = st.number_input("Trading capital (₹)", min_value=1000, value=75000, step=5000)
+    risk_pct = st.slider("Maximum planned risk per trade (% capital)", 0.25, 2.0, 1.0, 0.25)
     timeframe = st.selectbox("Signal timeframe", [1, 5, 15], index=1)
     run = st.button("Fetch data & generate signal", type="primary", use_container_width=True)
 
@@ -50,6 +51,23 @@ if run:
         try:
             dhan = DhanClient(client_id, token)
             chain = dhan.option_chain(int(underlying_id), underlying_segment, expiry)
+            # Compare this chain snapshot with the previous manual refresh to estimate OI change.
+            # First snapshot has no OI-change confirmation; static OI is never treated as buildup.
+            if "previous_option_chain" in st.session_state:
+                previous = st.session_state["previous_option_chain"]
+                current_data = chain.get("data", chain)
+                previous_data = previous.get("data", previous)
+                current_oc = current_data.get("oc", {})
+                previous_oc = previous_data.get("oc", {})
+                for strike, sides in current_oc.items():
+                    old_sides = previous_oc.get(strike, {})
+                    for opt_side in ("ce", "pe"):
+                        if opt_side in sides and opt_side in old_sides:
+                            now_oi = sides[opt_side].get("oi")
+                            old_oi = old_sides[opt_side].get("oi")
+                            if now_oi is not None and old_oi is not None:
+                                sides[opt_side]["oi_change"] = float(now_oi) - float(old_oi)
+            st.session_state["previous_option_chain"] = chain
             now = datetime.now(ZoneInfo("Asia/Kolkata"))
             start = (now - timedelta(days=5)).strftime("%Y-%m-%d %H:%M:%S")
             end = now.strftime("%Y-%m-%d %H:%M:%S")
@@ -71,7 +89,7 @@ if run:
                 # Dhan candle timestamps represent candle start; discard a bar that has not closed.
                 if latest + timedelta(minutes=int(timeframe)) > now:
                     candles = candles.iloc[:-1]
-            cfg = SignalConfig()
+            cfg = SignalConfig(max_risk_pct_capital=float(risk_pct))
             result = generate_directional_signal(candles, chain, float(capital), int(lot_size), cfg)
             st.subheader("Signal decision")
             if result.get("status") == "PAPER_SIGNAL":
