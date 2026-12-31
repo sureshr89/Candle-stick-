@@ -13,7 +13,7 @@ from dhan_signal_engine.signals import SignalConfig, generate_directional_signal
 
 st.set_page_config(page_title="Dhan Directional Options Signals", page_icon="📊", layout="wide")
 st.title("📊 Dhan Directional Options Signal Engine")
-st.caption("NIFTY / BANK NIFTY CE-PE buying research · live data · paper signals only")
+st.caption("NIFTY / BANK NIFTY / configured MCX CE-PE buying research · Dhan data · paper signals only")
 
 st.warning(
     "Research and paper-trading only. This app does not place orders. "
@@ -53,7 +53,11 @@ if run:
             chain = dhan.option_chain(int(underlying_id), underlying_segment, expiry)
             # Compare this chain snapshot with the previous manual refresh to estimate OI change.
             # First snapshot has no OI-change confirmation; static OI is never treated as buildup.
-            if "previous_option_chain" in st.session_state:
+            snapshot_key = (market, int(underlying_id), expiry, underlying_segment)
+            if (
+                st.session_state.get("previous_option_chain_key") == snapshot_key
+                and "previous_option_chain" in st.session_state
+            ):
                 previous = st.session_state["previous_option_chain"]
                 current_data = chain.get("data", chain)
                 previous_data = previous.get("data", previous)
@@ -68,6 +72,7 @@ if run:
                             if now_oi is not None and old_oi is not None:
                                 sides[opt_side]["oi_change"] = float(now_oi) - float(old_oi)
             st.session_state["previous_option_chain"] = chain
+            st.session_state["previous_option_chain_key"] = snapshot_key
             now = datetime.now(ZoneInfo("Asia/Kolkata"))
             start = (now - timedelta(days=5)).strftime("%Y-%m-%d %H:%M:%S")
             end = now.strftime("%Y-%m-%d %H:%M:%S")
